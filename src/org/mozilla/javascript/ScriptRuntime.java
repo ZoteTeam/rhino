@@ -16,6 +16,8 @@ import java.math.MathContext;
 import java.text.MessageFormat;
 import java.util.*;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+
 import org.mozilla.javascript.ast.FunctionNode;
 import org.mozilla.javascript.dtoa.DoubleFormatter;
 import org.mozilla.javascript.v8dtoa.DoubleConversion;
@@ -317,9 +319,9 @@ public class ScriptRuntime {
 
     static String[] getTopPackageNames() {
         // Include "android" top package if running on Android
-        return "Dalvik".equals(System.getProperty("java.vm.name"))
-                ? new String[] {"java", "javax", "org", "com", "edu", "net", "android"}
-                : new String[] {"java", "javax", "org", "com", "edu", "net"};
+        // # ZOTE CORE MODIFIED PART
+        return new String[]{"java", "javax", "org", "com", "edu", "net", "android", "cn"};
+        // # END
     }
 
     public static ScriptableObject getLibraryScopeOrNull(Scriptable scope) {
@@ -4650,6 +4652,9 @@ public class ScriptRuntime {
      * make sense to use a ListResourceBundle instead of a properties
      * file to avoid (synchronized) text parsing.
      */
+
+    public static Supplier<InputStream> GET_MESSAGES = () -> DefaultMessageProvider.class.getClassLoader().getResourceAsStream("rhino/Messages.properties");
+
     private static class DefaultMessageProvider implements MessageProvider {
         // # INNER CORE MODIFIED PART
         private Properties properties = new Properties();
@@ -4659,8 +4664,7 @@ public class ScriptRuntime {
             String formatString;
             try {
                 if (properties.isEmpty()) {
-                    InputStream iStream = DefaultMessageProvider.class.getClassLoader().getResourceAsStream("rhino/Messages.properties");
-                    properties.load(iStream);
+                    properties.load(GET_MESSAGES.get());
                 }
 
                 formatString = properties.getProperty(messageId);

@@ -2301,6 +2301,8 @@ public class Context implements Closeable {
         return f.createClassLoader(parent);
     }
 
+    public static java.util.function.Function<ClassLoader, ClassLoader> BUILD_LOADER = (classLoader) -> classLoader;
+
     public final ClassLoader getApplicationClassLoader() {
         if (applicationClassLoader == null) {
             ContextFactory f = getFactory();
@@ -2312,7 +2314,10 @@ public class Context implements Closeable {
                     // its caching prevents it from GC which may lead to
                     // a memory leak and hides updates to
                     // Thread.getContextClassLoader
-                    return threadLoader;
+
+                    // # ZOTE CORE MODIFIED PART
+                    return BUILD_LOADER.apply(threadLoader);
+                    // # END
                 }
                 // Thread.getContextClassLoader can not load Rhino classes,
                 // try to use the loader of ContextFactory or Context

@@ -432,8 +432,6 @@ class JavaMembers {
         }
     }
 
-    public static BiFunction<Class<?>, Method, Method> MEMBER_PATCH = (cl, method) -> method;
-
     private void reflect(
             Context cx, Scriptable scope, boolean includeProtected, boolean includePrivate) {
         // We reflect methods first, because we want overloaded field/method
@@ -449,7 +447,7 @@ class JavaMembers {
 
             // # INNER CORE MODIFIED PART
             // Patch methods
-            method = MEMBER_PATCH.apply(cl, method);
+            method = MembersPatch.override(cl, method);
             // # END
 
             Object value = ht.get(name);

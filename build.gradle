@@ -297,7 +297,7 @@ task engineSourceJar(type: Jar) {
 publishing {
     publications {
         rhino(MavenPublication) {
-            groupId 'org.mozilla'
+            groupId 'org.mozilla.innercore'
             artifactId 'rhino'
             artifacts = [jar, sourceJar, javadocJar]
 
@@ -338,7 +338,7 @@ publishing {
         }
 
         rhinoruntime(MavenPublication) {
-            groupId 'org.mozilla'
+            groupId 'org.mozilla.innercore'
             artifactId 'rhino-runtime'
             artifacts = [runtimeJar, runtimeSourceJar, runtimeJavadocJar]
 
@@ -377,7 +377,7 @@ publishing {
         }
 
         rhinoengine(MavenPublication) {
-            groupId 'org.mozilla'
+            groupId 'org.mozilla.innercore'
             artifactId 'rhino-engine'
             artifacts = [engineJar, engineSourceJar, engineJavadocJar]
 
@@ -410,7 +410,7 @@ publishing {
 
                 def deps = root.appendNode("dependencies")
                 def rhino = deps.appendNode("dependency")
-                rhino.appendNode("groupId", "org.mozilla")
+                rhino.appendNode("groupId", "org.mozilla.innercore")
                 rhino.appendNode("artifactId", "rhino")
                 rhino.appendNode("version", getVersion())
 
