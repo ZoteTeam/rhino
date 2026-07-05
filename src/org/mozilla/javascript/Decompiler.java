@@ -797,8 +797,10 @@ public class Decompiler {
                     break;
 
                 default:
-                    // If we don't know how to decompile it, raise an exception.
-                    throw new RuntimeException("Token: " + Token.name(source.charAt(i)));
+// # INNER CORE MODIFIED PART
+                    result.append("<unknown_token_").append(Token.name(source.charAt(i))).append(">");
+                    // throw new RuntimeException("Token: " + Token.name(source.charAt(i)) + "idx=" + i + " src: " + source);
+// # END
             }
             ++i;
         }

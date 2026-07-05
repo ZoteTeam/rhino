@@ -6,6 +6,8 @@
 
 package org.mozilla.javascript;
 
+import javax.lang.model.SourceVersion;
+
 import static java.lang.reflect.Modifier.isProtected;
 import static java.lang.reflect.Modifier.isPublic;
 
@@ -23,6 +25,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 /**
  * @author Mike Shaver
@@ -32,7 +35,16 @@ import java.util.Map;
  */
 class JavaMembers {
 
-    private static final boolean STRICT_REFLECTIVE_ACCESS = isModularJava();
+    // # INNER CORE MODIFIED PART
+    private static boolean STRICT_REFLECTIVE_ACCESS = false;
+    static {
+        try {
+            STRICT_REFLECTIVE_ACCESS = SourceVersion.latestSupported().ordinal() > 8;
+        } catch (Throwable err) {
+            STRICT_REFLECTIVE_ACCESS = false;
+        }
+    }
+    // # END
 
     private static final Permission allPermission = new AllPermission();
 
@@ -420,6 +432,8 @@ class JavaMembers {
         }
     }
 
+    public static BiFunction<Class<?>, Method, Method> MEMBER_PATCH = (cl, method) -> method;
+
     private void reflect(
             Context cx, Scriptable scope, boolean includeProtected, boolean includePrivate) {
         // We reflect methods first, because we want overloaded field/method
@@ -432,6 +446,12 @@ class JavaMembers {
             boolean isStatic = Modifier.isStatic(mods);
             Map<String, Object> ht = isStatic ? staticMembers : members;
             String name = method.getName();
+
+            // # INNER CORE MODIFIED PART
+            // Patch methods
+            method = MEMBER_PATCH.apply(cl, method);
+            // # END
+
             Object value = ht.get(name);
             if (value == null) {
                 ht.put(name, method);

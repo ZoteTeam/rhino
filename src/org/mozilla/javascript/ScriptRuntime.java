@@ -6,16 +6,15 @@
 
 package org.mozilla.javascript;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.Serializable;
 import java.lang.reflect.Constructor;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.MathContext;
 import java.text.MessageFormat;
-import java.util.Arrays;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.ResourceBundle;
+import java.util.*;
 import java.util.function.BiConsumer;
 import org.mozilla.javascript.ast.FunctionNode;
 import org.mozilla.javascript.dtoa.DoubleFormatter;
@@ -3977,12 +3976,24 @@ public class ScriptRuntime {
         }
     }
 
+// # INNER CORE MODIFIED PART
+    public static final ThreadLocal<Object> initScriptCallInterceptMode = new ThreadLocal<Object>();
+    public static final Object INIT_SCRIPT_MODE_SKIP_CHECK = new Object();
+// # END
+
     public static void initScript(
             NativeFunction funObj,
             Scriptable thisObj,
             Context cx,
             Scriptable scope,
             boolean evalScript) {
+// # INNER CORE MODIFIED PART
+        Object interceptMode = initScriptCallInterceptMode.get();
+        if (interceptMode == scope) return; // don't init this scope
+        else if (interceptMode == INIT_SCRIPT_MODE_SKIP_CHECK)
+            ;
+        else if (cx.topCallScope == null) throw new IllegalStateException();
+// # END
         if (cx.topCallScope == null) throw new IllegalStateException();
 
         int varCount = funObj.getParamAndVarCount();
@@ -4615,7 +4626,9 @@ public class ScriptRuntime {
         String getMessage(String messageId, Object[] arguments);
     }
 
-    public static final MessageProvider messageProvider = new DefaultMessageProvider();
+    // # INNER CORE MODIFIED PART
+    public static MessageProvider messageProvider = new DefaultMessageProvider();
+    // # END
 
     /** @deprecated Use {@link #getMessageById(String messageId, Object... args)} instead */
     @Deprecated
@@ -4624,7 +4637,13 @@ public class ScriptRuntime {
     }
 
     public static String getMessageById(String messageId, Object... args) {
-        return messageProvider.getMessage(messageId, args);
+        try {
+            return messageProvider.getMessage(messageId, args);
+            // # INNER CORE MODIFIED PART
+        } catch (Throwable err) {
+            return messageId + " " + Arrays.toString(args);
+        }
+        // # END
     }
 
     /* OPT there's a noticable delay for the first error!  Maybe it'd
@@ -4632,22 +4651,25 @@ public class ScriptRuntime {
      * file to avoid (synchronized) text parsing.
      */
     private static class DefaultMessageProvider implements MessageProvider {
+        // # INNER CORE MODIFIED PART
+        private Properties properties = new Properties();
+
         @Override
         public String getMessage(String messageId, Object[] arguments) {
-            final String defaultResource = "org.mozilla.javascript.resources.Messages";
-
-            Context cx = Context.getCurrentContext();
-            Locale locale = cx != null ? cx.getLocale() : Locale.getDefault();
-
-            // ResourceBundle does caching.
-            ResourceBundle rb = ResourceBundle.getBundle(defaultResource, locale);
-
             String formatString;
             try {
-                formatString = rb.getString(messageId);
+                if (properties.isEmpty()) {
+                    InputStream iStream = DefaultMessageProvider.class.getClassLoader().getResourceAsStream("rhino/Messages.properties");
+                    properties.load(iStream);
+                }
+
+                formatString = properties.getProperty(messageId);
             } catch (java.util.MissingResourceException mre) {
-                throw new RuntimeException(
-                        "no message resource found for message property " + messageId);
+                throw new RuntimeException
+                        ("no message resource found for message property " + messageId);
+            } catch (IOException exception) {
+                throw new RuntimeException
+                        ("Unable to load messages from assets; ", exception);
             }
 
             /*
@@ -4658,6 +4680,7 @@ public class ScriptRuntime {
             MessageFormat formatter = new MessageFormat(formatString);
             return formatter.format(arguments);
         }
+        // # END
     }
 
     public static EcmaError constructError(String error, String message) {
@@ -5022,4 +5045,16 @@ public class ScriptRuntime {
 
     public static final Object[] emptyArgs = new Object[0];
     public static final String[] emptyStrings = new String[0];
+
+    // # INNER CORE MODIFIED PART
+    // stubs for old compiled mods
+    public static boolean cmp_GE(Object val1, Object val2) { return compare(val1, val2, Token.GE); }
+    public static boolean cmp_GE(Number val1, Number val2) {  return compare(val1, val2, Token.GE); }
+    public static boolean cmp_LE(Object val1, Object val2) { return compare(val1, val2, Token.LE); }
+    public static boolean cmp_LE(Number val1, Number val2) {  return compare(val1, val2, Token.LE); }
+    public static boolean cmp_GT(Object val1, Object val2) { return compare(val1, val2, Token.GT); }
+    public static boolean cmp_GT(Number val1, Number val2) {  return compare(val1, val2, Token.GT); }
+    public static boolean cmp_LT(Object val1, Object val2) { return compare(val1, val2, Token.LT); }
+    public static boolean cmp_LT(Number val1, Number val2) {  return compare(val1, val2, Token.LT); }
+    // # END
 }

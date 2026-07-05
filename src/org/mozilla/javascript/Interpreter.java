@@ -2512,6 +2512,7 @@ public final class Interpreter extends Icode implements Evaluator {
                         cx.hasFeature(Context.FEATURE_ENHANCED_JAVA_ACCESS)
                                 ? EX_CATCH_STATE
                                 : EX_FINALLY_STATE;
+                // # INNER CORE MODIFIED PART
             } else if (throwable instanceof Error) {
                 exState =
                         cx.hasFeature(Context.FEATURE_ENHANCED_JAVA_ACCESS)
@@ -2521,6 +2522,10 @@ public final class Interpreter extends Icode implements Evaluator {
                 // It must be ContinuationJump
                 exState = EX_FINALLY_STATE;
                 cjump = (ContinuationJump) throwable;
+            } else if (throwable instanceof Exception) {
+                throwable = new WrappedException((Exception) throwable);
+                exState = EX_CATCH_STATE;
+                // # END
             } else {
                 exState =
                         cx.hasFeature(Context.FEATURE_ENHANCED_JAVA_ACCESS)

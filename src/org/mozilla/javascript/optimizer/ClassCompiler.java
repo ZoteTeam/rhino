@@ -16,6 +16,8 @@ import org.mozilla.javascript.ast.AstRoot;
 import org.mozilla.javascript.ast.FunctionNode;
 import org.mozilla.javascript.ast.ScriptNode;
 
+import java.util.List;
+
 /**
  * Generates class files from script sources.
  *
@@ -110,7 +112,12 @@ public class ClassCompiler {
     public Object[] compileToClassFiles(
             String source, String sourceLocation, int lineno, String mainClassName) {
         Parser p = new Parser(compilerEnv);
-        AstRoot ast = p.parse(source, sourceLocation, lineno);
+// # INNER CORE MODIFIED PART
+        List<AstRoot> astList = p.parse(source, sourceLocation, lineno);
+        if (astList.size() != 1)
+            throw new IllegalStateException("TODO: split ast is not supported");
+        AstRoot ast = astList.get(0);
+// # END
         IRFactory irf = new IRFactory(compilerEnv);
         ScriptNode tree = irf.transformTree(ast);
 

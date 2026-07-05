@@ -23,6 +23,9 @@ public class CompilerEnvirons {
         warningAsError = false;
         generateObserverCount = false;
         allowSharpComments = false;
+// # INNER CORE MODIFIED PART
+        nodeLimitPerCompiledUnit = Integer.MAX_VALUE;
+// # END
     }
 
     public void initFromContext(Context cx) {
@@ -219,6 +222,16 @@ public class CompilerEnvirons {
         return allowSharpComments;
     }
 
+// # INNER CORE MODIFIED PART
+    public void setNodeLimitPerCompiledUnit(int nodeLimitPerCompiledUnit) {
+        this.nodeLimitPerCompiledUnit = nodeLimitPerCompiledUnit;
+    }
+
+    public int getNodeLimitPerCompiledUnit() {
+        return nodeLimitPerCompiledUnit;
+    }
+// # END
+
     /**
      * Returns a {@code CompilerEnvirons} suitable for using Rhino in an IDE environment. Most
      * features are enabled by default. The {@link ErrorReporter} is set to an {@link
@@ -255,5 +268,8 @@ public class CompilerEnvirons {
     private boolean warnTrailingComma;
     private boolean ideMode;
     private boolean allowSharpComments;
+    // # INNER CORE MODIFIED PART
+    private int nodeLimitPerCompiledUnit;
+    // # END
     Set<String> activationNames;
 }

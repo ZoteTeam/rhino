@@ -290,4 +290,16 @@ public final class OptRuntime extends ScriptRuntime {
             this.maxStack = maxStack;
         }
     }
+
+    // # INNER CORE MODIFIED PART
+    // stubs for old compiled mods
+    public static Object add(Object val1, Object val2) { return add(val1, val2, null); }
+    public static Object add(Object val1, double val2) { return add(val1, val2, null); }
+    public static Object add(double val1, Object val2) { return add(val1, val2, null); }
+
+    public static void throwStopIteration(Object obj) {
+        throw new JavaScriptException(
+                NativeIterator.getStopIterationObject((Scriptable)obj), "", 0);
+    }
+    // #END
 }

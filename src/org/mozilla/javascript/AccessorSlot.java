@@ -109,7 +109,9 @@ public class AccessorSlot extends Slot {
         return getter.asGetterFunction(name, scope);
     }
 
-    interface Getter {
+    // # INNER CORE MODIFIED PART
+    public interface Getter {
+        // # END
         Object getValue(Scriptable start);
 
         Function asGetterFunction(final String name, final Scriptable scope);
@@ -162,7 +164,9 @@ public class AccessorSlot extends Slot {
         }
     }
 
-    interface Setter {
+    // # INNER CORE MODIFIED PART
+    public interface Setter {
+        // # END
         boolean setValue(Object value, Scriptable owner, Scriptable start);
 
         Function asSetterFunction(final String name, final Scriptable scope);

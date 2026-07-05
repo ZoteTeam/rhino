@@ -18,13 +18,7 @@ import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.ArrayDeque;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.TimeZone;
+import java.util.*;
 import java.util.function.UnaryOperator;
 import org.mozilla.classfile.ClassFileWriter.ClassFileFormatException;
 import org.mozilla.javascript.ast.AstRoot;
@@ -2426,67 +2420,132 @@ public class Context implements Closeable {
         // scope should be given if and only if compiling function
         if (!(scope == null ^ returnFunction)) Kit.codeBug();
 
+
+// # INNER CORE MODIFIED PART
         CompilerEnvirons compilerEnv = new CompilerEnvirons();
         compilerEnv.initFromContext(this);
+        compilerEnv.setNodeLimitPerCompiledUnit(compilerEnv.getOptimizationLevel() >= 0 ? 0x8000 : Integer.MAX_VALUE);
         if (compilationErrorReporter == null) {
             compilationErrorReporter = compilerEnv.getErrorReporter();
         }
-
-        ScriptNode tree =
-                parse(
-                        sourceString,
-                        sourceName,
-                        lineno,
-                        compilerEnv,
-                        compilationErrorReporter,
-                        returnFunction);
-
-        Object bytecode;
-        try {
-            if (compiler == null) {
-                compiler = createCompiler();
-            }
-
-            bytecode = compiler.compile(compilerEnv, tree, tree.getEncodedSource(), returnFunction);
-        } catch (ClassFileFormatException e) {
-            // we hit some class file limit, fall back to interpreter or report
-
-            // we have to recreate the tree because the compile call might have changed the tree
-            // already
-            tree =
-                    parse(
-                            sourceString,
-                            sourceName,
-                            lineno,
-                            compilerEnv,
-                            compilationErrorReporter,
-                            returnFunction);
-
-            compiler = createInterpreter();
-            bytecode = compiler.compile(compilerEnv, tree, tree.getEncodedSource(), returnFunction);
+        if (compiler == null) {
+            compiler = createCompiler();
         }
 
-        if (debugger != null) {
-            if (sourceString == null) Kit.codeBug();
-            if (bytecode instanceof DebuggableScript) {
-                DebuggableScript dscript = (DebuggableScript) bytecode;
-                notifyDebugger_r(this, dscript, sourceString);
+        List<Object> compiledList = new ArrayList<>();
+        while (compiledList.isEmpty()) {
+            List<ScriptNode> treeList = parse(
+                    sourceString,
+                    sourceName,
+                    lineno,
+                    compilerEnv,
+                    compilationErrorReporter,
+                    returnFunction);
+            if (treeList.isEmpty()) {
+                throw new IllegalStateException("no sources were parsed");
+            }
+
+            int curNodeLimit = compilerEnv.getNodeLimitPerCompiledUnit();
+            boolean isFinalPass = curNodeLimit < 0x2000 || treeList.size() >= 16;
+
+            for (int i = 0; i < treeList.size(); i++) {
+                ScriptNode tree = treeList.get(i);
+                Object bytecode;
+                try {
+                    bytecode = compiler.compile(compilerEnv, tree, tree.getEncodedSource(), returnFunction);
+                } catch (ClassFileFormatException | IllegalStateException | NullPointerException e) {
+                    if (isFinalPass) {
+                        // final pass failed - fallback to interpretation
+                        // we need a copy of AST, untouched by compiler.compile
+                        compilerEnv.setNodeLimitPerCompiledUnit((curNodeLimit = Integer.MAX_VALUE));
+                        treeList = parse(
+                                sourceString,
+                                sourceName,
+                                lineno,
+                                compilerEnv,
+                                compilationErrorReporter,
+                                returnFunction);
+                        if (treeList.size() != 1) {
+                            throw new IllegalStateException("interpreted tree has size " + treeList.size());
+                        }
+                        compiler = createInterpreter();
+                        // ICLog.e("Rhino ", "  final pass for " + sourceName + " idx=" + i + " - interpretation", e);
+                        // ICLog.d("Rhino", dbgAstRoot.get(i).toSource());
+                        bytecode = compiler.compile(compilerEnv, treeList.get(0), treeList.get(0).getEncodedSource(), returnFunction);
+                        // make single loop iteration to prepare interpreted source
+                        i = 0;
+                        compiledList.clear();
+                    } else {
+                        // if it is not a final pass - retry with less limit
+                        compilerEnv.setNodeLimitPerCompiledUnit(curNodeLimit == Integer.MAX_VALUE ? 0x8000 : curNodeLimit / 2);
+                        compiledList.clear();
+                        break;
+                    }
+                }
+
+                if (debugger != null) {
+                    if (sourceString == null) Kit.codeBug();
+                    if (bytecode instanceof DebuggableScript) {
+                        DebuggableScript dscript = (DebuggableScript) bytecode;
+                        notifyDebugger_r(this, dscript, sourceString);
+                    } else {
+                        throw new RuntimeException("NOT SUPPORTED");
+                    }
+                }
+                compiledList.add(bytecode);
+            }
+        }
+
+        for (int i = 0; i < compiledList.size(); i++) {
+            Object result;
+            if (returnFunction) {
+                result = compiler.createFunctionObject(this, scope, compiledList.get(i), securityDomain);
             } else {
-                throw new RuntimeException("NOT SUPPORTED");
+                result = compiler.createScriptObject(compiledList.get(i), securityDomain);
             }
+            compiledList.set(i, result);
         }
 
-        Object result;
         if (returnFunction) {
-            result = compiler.createFunctionObject(this, scope, bytecode, securityDomain);
-        } else {
-            result = compiler.createScriptObject(bytecode, securityDomain);
+            if (compiledList.size() != 1) {
+                throw new IllegalStateException("returnFunction got more than 1 compiled sources");
+            }
+            return compiledList.get(0);
         }
-
-        return result;
+        return unifyCompiledScriptList(compiledList.toArray());
+// # END
     }
 
-    private ScriptNode parse(
+    // # INNER CORE MODIFIED PART
+    public static Script unifyCompiledScriptList(Object[] compiledList) {
+        if (compiledList.length == 0) throw new IllegalArgumentException("compiledList is empty");
+        if (compiledList.length == 1)
+            return (Script) compiledList[0];
+        return new Script() {
+            @Override
+            public Object exec(Context cx, Scriptable scope) {
+                // ensure all declarations for all script parts are initialized first
+                Object prevInitInterceptMode = ScriptRuntime.initScriptCallInterceptMode.get();
+                try {
+                    ScriptRuntime.initScriptCallInterceptMode.set(ScriptRuntime.INIT_SCRIPT_MODE_SKIP_CHECK); // don't check for top scope
+                    for (Object script : compiledList) {
+                        ScriptRuntime.initScript((NativeFunction) script, scope, cx, scope, false);
+                    }
+                    // run the script
+                    Object result = null;
+                    for (Object script : compiledList) {
+                        ScriptRuntime.initScriptCallInterceptMode.set(scope); // don't init this scope
+                        result = ((Script) script).exec(cx, scope);
+                    }
+                    return result;
+                } finally {
+                    ScriptRuntime.initScriptCallInterceptMode.set(prevInitInterceptMode); // restore prev state
+                }
+            }
+        };
+    }
+
+    private List<ScriptNode> parse(
             String sourceString,
             String sourceName,
             int lineno,
@@ -2502,10 +2561,11 @@ public class Context implements Closeable {
             p.setDefaultUseStrictDirective(true);
         }
 
-        AstRoot ast = p.parse(sourceString, sourceName, lineno);
+        List<AstRoot> astList = p.parse(sourceString, sourceName, lineno);
         if (returnFunction) {
             // parser no longer adds function to script node
-            if (!(ast.getFirstChild() != null && ast.getFirstChild().getType() == Token.FUNCTION)) {
+            AstRoot ast = astList.get(0);
+            if (!(ast.getFirstChild() != null && ast.getFirstChild().getType() == Token.FUNCTION && astList.size() == 1)) {
                 // XXX: the check just looks for the first child
                 // and allows for more nodes after it for compatibility
                 // with sources like function() {};;;
@@ -2515,10 +2575,14 @@ public class Context implements Closeable {
             }
         }
 
-        IRFactory irf = new IRFactory(compilerEnv, compilationErrorReporter);
-        ScriptNode tree = irf.transformTree(ast);
-        return tree;
+        List<ScriptNode> treeList = new ArrayList<>();
+        for (AstRoot ast : astList) {
+            IRFactory irf = new IRFactory(compilerEnv, compilationErrorReporter);
+            treeList.add(irf.transformTree(ast));
+        }
+        return treeList;
     }
+// # END
 
     private static void notifyDebugger_r(Context cx, DebuggableScript dscript, String debugSource) {
         cx.debugger.handleCompilationDone(cx, dscript, debugSource);

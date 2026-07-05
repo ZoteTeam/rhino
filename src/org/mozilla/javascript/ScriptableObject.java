@@ -1683,6 +1683,34 @@ public abstract class ScriptableObject
         setAttributes(name, attributes);
     }
 
+    // # INNER CORE MODIFIED PART
+    public void defineAccessorProperty(String name, AccessorSlot.Getter getter, AccessorSlot.Setter setter, int attributes) {
+        Slot slot = slotMap.modify(name, 0, attributes);
+
+        AccessorSlot aSlot;
+        if (slot instanceof AccessorSlot) {
+            aSlot = (AccessorSlot) slot;
+        } else {
+            aSlot = new AccessorSlot(slot);
+            slotMap.replace(slot, aSlot);
+        }
+
+        aSlot.getter = getter;
+        aSlot.setter = setter;
+        setAttributes(name, attributes);
+    }
+
+    public AccessorSlot.Getter getRawGetter(String name, int index) {
+        Slot slot = slotMap.query(name, index);
+        return slot instanceof AccessorSlot ? ((AccessorSlot) slot).getter : null;
+    }
+
+    public AccessorSlot.Setter getRawSetter(String name, int index) {
+        Slot slot = slotMap.query(name, index);
+        return slot instanceof AccessorSlot ? ((AccessorSlot) slot).setter : null;
+    }
+    // # END
+
     protected void checkPropertyDefinition(ScriptableObject desc) {
         Object getter = getProperty(desc, "get");
         if (getter != NOT_FOUND && getter != Undefined.instance && !(getter instanceof Callable)) {
